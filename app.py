@@ -164,7 +164,7 @@ def photoproject_price():
     add_request_to_db()
     return render_template('photoproject_price.html', title=title, css=css)
 
-@app.route("/.well-known/<path:name>")
+@app.route("/.well-known/<path:name>")   #Для получения сертификата
 def download_file(name):
     print(name)
     name = ".well-known/" + name
