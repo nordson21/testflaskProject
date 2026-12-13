@@ -60,7 +60,7 @@ def get_photos_links_from_folder(folder_path="static/images/gallery"):
 def error_404(error):
     title = f'{error}'
     css = url_for('static', filename='styles/index.css')
-    return render_template('404.html', title=title, css=css)
+    return render_template('404.html', title=title, css=css), 404
 
 
 @app.route('/')
