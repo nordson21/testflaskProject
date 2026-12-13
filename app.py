@@ -130,7 +130,7 @@ def feedback():  # put application's code here
         server_message = f'Вы добавили отправили контакт {client_contact} и сообщение {client_message}'
         print('Контакт клиента', client_contact)
         print('Сообщение клиента', client_message)
-        add_message_in_db(client_contact, client_message)
+        #add_message_in_db(client_contact, client_message)
     return render_template('leave_feedback.html', message=server_message, title=title, css=css)
 
 @app.route('/insta')
