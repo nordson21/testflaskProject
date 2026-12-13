@@ -67,7 +67,7 @@ def error_404(error):
 def index():  # put application's code here
     title = 'Фотограф Юлия Карелина фотосессии в Крыму'
     css = url_for('static', filename='styles/index.css')
-    add_request_to_db()
+    #add_request_to_db()
     return render_template('index.html', title=title, css=css)
 
 
@@ -76,14 +76,14 @@ def samples():
     title = 'Галерея'
     css = url_for('static', filename='styles/index.css')
     photos_list = get_photos_links_from_folder()
-    add_request_to_db()
+    #add_request_to_db()
     return render_template('gallery.html', title=title, css=css, images_urls=photos_list)
 
 
 @app.route('/about/')
 @app.route('/about')
 def about():
-    add_request_to_db()
+    #add_request_to_db()
     # title = 'Обо мне'
     return 'Я фотограф'
 
@@ -95,7 +95,7 @@ def gallery(gallery_id):
     if gallery_id in os.listdir('static/images/gallery'):
         print(request.path)
         photos_list = get_photos_links_from_folder('static/images/gallery/' + gallery_id)
-        add_request_to_db()
+        #add_request_to_db()
         return render_template('gallery.html', title=title, css=css, images_urls=photos_list)
     return error_404(404)
 
@@ -107,7 +107,7 @@ def photoprojects(gallery_id):
     if gallery_id in os.listdir('static/images/photoprojects'):
         print(request.path)
         photos_list = get_photos_links_from_folder('static/images/photoprojects/' + gallery_id)
-        add_request_to_db()
+        #add_request_to_db()
         return render_template('gallery_for_photoproject.html', title=title, css=css, images_urls=photos_list)
     return error_404(404)
 
@@ -135,17 +135,17 @@ def feedback():  # put application's code here
 
 @app.route('/insta')
 def insta():
-    add_request_to_db()
+    #add_request_to_db()
     return redirect("https://instagram.com/karelina_foto/", code=302)
 
 @app.route('/max')
 def max():
-    add_request_to_db()
+    #add_request_to_db()
     return redirect("https://max.ru/u/f9LHodD0cOJmnPsRLxoejiOuF92NC8_wQ1chS9P-qxJM5tT23jHYMaOK3QI", code=302)
 
 @app.route('/vk')
 def vk():
-    add_request_to_db()
+    #add_request_to_db()
     return redirect("https://vk.com/karelinajulietta", code=302)
 
 
@@ -153,7 +153,7 @@ def vk():
 def matinee_price():
     title = 'Цены на утренники'
     css = url_for('static', filename='styles/index.css')
-    add_request_to_db()
+    #add_request_to_db()
     return render_template('matinee_price.html', title=title, css=css)
 
 
@@ -161,7 +161,7 @@ def matinee_price():
 def photoproject_price():
     title = 'Цены на фотопроекты'
     css = url_for('static', filename='styles/index.css')
-    add_request_to_db()
+    #add_request_to_db()
     return render_template('photoproject_price.html', title=title, css=css)
 
 @app.route("/.well-known/<path:name>")   #Для получения сертификата
