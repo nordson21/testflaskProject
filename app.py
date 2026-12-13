@@ -97,7 +97,7 @@ def gallery(gallery_id):
         photos_list = get_photos_links_from_folder('static/images/gallery/' + gallery_id)
         add_request_to_db()
         return render_template('gallery.html', title=title, css=css, images_urls=photos_list)
-    return error_404()
+    return error_404(404)
 
 
 @app.route('/photoprojects/<gallery_id>')
@@ -109,7 +109,7 @@ def photoprojects(gallery_id):
         photos_list = get_photos_links_from_folder('static/images/photoprojects/' + gallery_id)
         add_request_to_db()
         return render_template('gallery_for_photoproject.html', title=title, css=css, images_urls=photos_list)
-    return error_404()
+    return error_404(404)
 
 
 @app.route('/feedback', methods=['GET', 'POST'])
