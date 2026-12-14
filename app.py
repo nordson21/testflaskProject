@@ -169,6 +169,8 @@ def download_file(name):
     print(name)
     name = ".well-known/" + name
     print(name)
+    if not name:
+        return error_404(404)
     return send_file(
           name, as_attachment=False
     )
