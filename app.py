@@ -1,4 +1,4 @@
-from flask import Flask, render_template, url_for, request, redirect, send_file
+from flask import Flask, render_template, url_for, request, redirect, send_file, send_from_directory
 import os
 import sqlite3
 from datetime import datetime
@@ -165,15 +165,9 @@ def photoproject_price():
     return render_template('photoproject_price.html', title=title, css=css)
 
 @app.route("/.well-known/<path:name>")   #Для получения сертификата
-def download_file(name):
-    print(name)
-    name = ".well-known/" + name
-    print(name)
-    if not name:
-        return error_404(404)
-    return send_file(
-          name, as_attachment=False
-    )
+def download_file(name):    #Функцию переписала нейросеть
+    well_known_dir = os.path.join(app.root_path, ".well-known")
+    return send_from_directory(well_known_dir, name, as_attachment=False)
 
 if __name__ == '__main__':
     app.run(debug=True)
