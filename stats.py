@@ -132,8 +132,10 @@ def render_html_report(sections_data: list, period_label: str) -> str:
     now_str = datetime.now().strftime("%d.%m.%Y %H:%M:%S")
     blocks = []
     for title, total_cnt, unvisited_cnt, rows in sections_data:
+        is_photoprojects = "photoprojects" in title
+        sec_id = "sec-photoprojects" if is_photoprojects else "sec-gallery"
+        link_prefix = "/photoprojects/" if is_photoprojects else "/gallery/"
         tr_list = []
-        link_prefix = "/photoprojects/" if "photoprojects" in title else "/gallery/"
         for r in rows:
             is_unvisited = (r["humans"] == 0)
             tr_cls = ' class="unvisited"' if is_unvisited else ''
@@ -149,6 +151,7 @@ def render_html_report(sections_data: list, period_label: str) -> str:
                 f"</tr>"
             )
         blocks.append(
+            f'<div id="{sec_id}" class="section-block">'
             f"<h2>{html.escape(title)}{html.escape(period_label)}</h2>"
             f'<p class="meta">Всего папок: <b>{total_cnt}</b> | Открывали люди: <b>{total_cnt - unvisited_cnt}</b> | '
             f'НЕ ОТКРЫВАЛИ: <b class="red">{unvisited_cnt}</b></p>'
@@ -156,13 +159,17 @@ def render_html_report(sections_data: list, period_label: str) -> str:
             f"<th>Папка</th><th>Создана</th><th>Люди</th><th>Другое</th><th>Мои</th>"
             f"<th>Боты</th><th>Всего IP</th><th>Открытий</th><th>Последний визит</th><th>Устройство</th>"
             f"</tr></thead><tbody>{''.join(tr_list)}</tbody></table></div>"
+            f"</div>"
         )
 
     css = (
         'body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:16px;background:#f5f6f8;color:#222}'
-        '.top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:15px}'
+        '.top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:15px}'
+        '.controls{display:flex;align-items:center;flex-wrap:wrap;gap:14px}'
+        '.chk{display:flex;align-items:center;gap:6px;font-size:14px;cursor:pointer;user-select:none;background:#fff;padding:6px 10px;border:1px solid #ccc;border-radius:6px}'
+        '.chk input{width:16px;height:16px;margin:0;cursor:pointer}'
         'h1{font-size:20px;margin:0}h2{font-size:17px;margin:24px 0 6px}.meta{margin:0 0 10px;font-size:14px}'
-        '.red{color:#c5221f}input{padding:7px 12px;border:1px solid #ccc;border-radius:6px;font-size:14px;width:240px}'
+        '.red{color:#c5221f}#search{padding:7px 12px;border:1px solid #ccc;border-radius:6px;font-size:14px;width:220px}'
         '.table-wrap{overflow-x:auto;background:#fff;border-radius:8px;box-shadow:0 1px 3px rgba(0,0,0,0.08)}'
         'table{width:100%;border-collapse:collapse;font-size:13px;white-space:nowrap}'
         'th,td{padding:8px 10px;text-align:left;border-bottom:1px solid #eee}th{background:#f1f3f4;font-weight:600}'
@@ -174,6 +181,13 @@ def render_html_report(sections_data: list, period_label: str) -> str:
         "function filterRows(){const q=document.getElementById('search').value.toLowerCase();"
         "document.querySelectorAll('tbody tr').forEach(tr=>{"
         "tr.style.display=tr.cells[0].innerText.toLowerCase().includes(q)?'':'none';});}"
+        "function toggleSec(id,cb){const el=document.getElementById(id);"
+        "if(el)el.style.display=cb.checked?'':'none';"
+        "localStorage.setItem('vis_'+id,cb.checked?'1':'0');}"
+        "window.addEventListener('DOMContentLoaded',()=>{"
+        "['sec-photoprojects','sec-gallery'].forEach(id=>{"
+        "const v=localStorage.getItem('vis_'+id);const cb=document.getElementById('cb_'+id);"
+        "if(v!==null&&cb){cb.checked=(v==='1');toggleSec(id,cb);}});});"
     )
     return (
         f'<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8">'
@@ -181,9 +195,14 @@ def render_html_report(sections_data: list, period_label: str) -> str:
         f'<meta name="robots" content="noindex,nofollow">'
         f"<title>Статистика посещений - my82.ru</title><style>{css}</style></head><body>"
         f'<div class="top"><h1>Статистика папок (обновлено: {now_str})</h1>'
-        f'<input type="text" id="search" placeholder="Поиск по имени папки..." onkeyup="filterRows()"></div>'
+        f'<div class="controls">'
+        f'<label class="chk"><input type="checkbox" id="cb_sec-photoprojects" checked onchange="toggleSec(\'sec-photoprojects\',this)"> Фотопроекты</label>'
+        f'<label class="chk"><input type="checkbox" id="cb_sec-gallery" checked onchange="toggleSec(\'sec-gallery\',this)"> Галереи</label>'
+        f'<input type="text" id="search" placeholder="Поиск по имени папки..." onkeyup="filterRows()">'
+        f'</div></div>'
         f"{''.join(blocks)}<script>{js}</script></body></html>"
     )
+
 
 def generate_live_html(date_from: str = None, date_to: str = None) -> str:
     dt_from = parse_date(date_from, is_end=False) if date_from else None
