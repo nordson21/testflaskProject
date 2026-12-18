@@ -32,7 +32,7 @@ SECTIONS = {
         "dir": os.path.join(BASE_DIR, "static", "images", "photoprojects")
     },
     "gallery": {
-        "title": "ГАЛЕРЕИ (/gallery/)",
+        "title": "УТРЕННИКИ (/gallery/)",
         "dir": os.path.join(BASE_DIR, "static", "images", "gallery")
     }
 }
@@ -284,7 +284,7 @@ def render_html_report(sections_data: list, period_label: str) -> str:
         f'<div class="top"><h1>Статистика папок (обновлено: {now_str})</h1>'
         f'<div class="controls">'
         f'<label class="chk"><input type="checkbox" id="cb_sec-photoprojects" checked onchange="toggleSec(\'sec-photoprojects\',this)"> Фотопроекты</label>'
-        f'<label class="chk"><input type="checkbox" id="cb_sec-gallery" checked onchange="toggleSec(\'sec-gallery\',this)"> Галереи</label>'
+        f'<label class="chk"><input type="checkbox" id="cb_sec-gallery" checked onchange="toggleSec(\'sec-gallery\',this)"> Утренники</label>'
         f'<input type="text" id="search" placeholder="Поиск по имени папки..." onkeyup="filterRows()">'
         f'</div></div>'
         f"{''.join(blocks)}<script>{js}</script></body></html>"
