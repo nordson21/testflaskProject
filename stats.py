@@ -168,17 +168,26 @@ def render_html_report(sections_data: list, period_label: str) -> str:
 
             tr_list.append(
                 f"<tr{tr_cls}>"
-                f'<td><a href="{link_prefix}{safe_name}" target="_blank">{safe_name}</a></td>'
-                f"<td>{c_dt}</td><td>{badge}</td><td>{r['others']}</td>"
-                f"<td>{r['my']}</td><td>{r['bots']}</td><td><b>{r['total_ips']}</b></td>"
-                f"<td>{r['opens']}</td><td>{r['last_dt']}</td><td>{html.escape(r['last_dev'])}</td>"
-                f"<td>{btn}</td>"
+                f'<td class="col-name"><a href="{link_prefix}{safe_name}" target="_blank">{safe_name}</a></td>'
+                f'<td data-label="Создана">{c_dt}</td>'
+                f'<td data-label="Люди">{badge}</td>'
+                f'<td data-label="Другое">{r["others"]}</td>'
+                f'<td data-label="Мои">{r["my"]}</td>'
+                f'<td data-label="Боты">{r["bots"]}</td>'
+                f'<td data-label="Всего IP"><b>{r["total_ips"]}</b></td>'
+                f'<td data-label="Открытий">{r["opens"]}</td>'
+                f'<td data-label="Последний визит">{r["last_dt"]}</td>'
+                f'<td data-label="Устройство">{html.escape(r["last_dev"])}</td>'
+                f'<td class="col-btn">{btn}</td>'
                 f"</tr>"
             )
             if has_opens:
                 sub_rows = "".join(
-                    f"<tr><td>{html.escape(d['ip'])}</td><td>{html.escape(d['dev'])}</td>"
-                    f"<td>{d['count']}</td><td>{d['first']}</td><td>{d['last']}</td></tr>"
+                    f'<tr><td data-label="IP">{html.escape(d["ip"])}</td>'
+                    f'<td data-label="Устройство">{html.escape(d["dev"])}</td>'
+                    f'<td data-label="Открытий">{d["count"]}</td>'
+                    f'<td data-label="Первый">{d["first"]}</td>'
+                    f'<td data-label="Последний">{d["last"]}</td></tr>'
                     for d in r["details"]
                 )
                 tr_list.append(
@@ -192,7 +201,7 @@ def render_html_report(sections_data: list, period_label: str) -> str:
             f"<h2>{html.escape(title)}{html.escape(period_label)}</h2>"
             f'<p class="meta">Всего папок: <b>{total_cnt}</b> | Открывали люди: <b>{total_cnt - unvisited_cnt}</b> | '
             f'НЕ ОТКРЫВАЛИ: <b class="red">{unvisited_cnt}</b></p>'
-            f'<div class="table-wrap"><table><thead><tr>'
+            f'<div class="table-wrap"><table class="main-table"><thead><tr>'
             f"<th>Папка</th><th>Создана</th><th>Люди</th><th>Другое</th><th>Мои</th>"
             f"<th>Боты</th><th>Всего IP</th><th>Открытий</th><th>Последний визит</th><th>Устройство</th><th>Подробно</th>"
             f"</tr></thead><tbody>{''.join(tr_list)}</tbody></table></div>"
@@ -200,23 +209,46 @@ def render_html_report(sections_data: list, period_label: str) -> str:
         )
 
     css = (
+        '*{box-sizing:border-box}'
         'body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:16px;background:#f5f6f8;color:#222}'
         '.top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:15px}'
-        '.controls{display:flex;align-items:center;flex-wrap:wrap;gap:14px}'
-        '.chk{display:flex;align-items:center;gap:6px;font-size:14px;cursor:pointer;user-select:none;background:#fff;padding:6px 10px;border:1px solid #ccc;border-radius:6px}'
+        '.controls{display:flex;align-items:center;flex-wrap:wrap;gap:10px}'
+        '.chk{display:flex;align-items:center;gap:6px;font-size:14px;cursor:pointer;user-select:none;background:#fff;padding:7px 10px;border:1px solid #ccc;border-radius:6px}'
         '.chk input{width:16px;height:16px;margin:0;cursor:pointer}'
         'h1{font-size:20px;margin:0}h2{font-size:17px;margin:24px 0 6px}.meta{margin:0 0 10px;font-size:14px}'
-        '.red{color:#c5221f}.muted{color:#999}#search{padding:7px 12px;border:1px solid #ccc;border-radius:6px;font-size:14px;width:220px}'
+        '.red{color:#c5221f}.muted{color:#999}#search{padding:8px 12px;border:1px solid #ccc;border-radius:6px;font-size:14px;width:220px}'
         '.table-wrap{overflow-x:auto;background:#fff;border-radius:8px;box-shadow:0 1px 3px rgba(0,0,0,0.08)}'
-        'table{width:100%;border-collapse:collapse;font-size:13px;white-space:nowrap}'
-        'th,td{padding:8px 10px;text-align:left;border-bottom:1px solid #eee}th{background:#f1f3f4;font-weight:600}'
+        'table{width:100%;border-collapse:collapse;font-size:13px}'
+        'th,td{padding:8px 10px;text-align:left;border-bottom:1px solid #eee}th{background:#f1f3f4;font-weight:600;white-space:nowrap}'
         'tr.unvisited{background:#fff4f3}a{color:#1a73e8;text-decoration:none}a:hover{text-decoration:underline}'
-        '.badge{padding:2px 7px;border-radius:10px;font-weight:600;font-size:12px}'
+        '.badge{padding:2px 8px;border-radius:10px;font-weight:600;font-size:12px;display:inline-block}'
         '.badge.zero{background:#fce8e6;color:#c5221f}.badge.ok{background:#e6f4ea;color:#137333}'
-        '.det-btn{padding:3px 8px;border:1px solid #ccc;background:#fff;border-radius:5px;cursor:pointer;font-size:12px}'
-        '.det-btn:hover{background:#f1f3f4}.det-row td{background:#fafbfc;padding:10px 16px}'
-        '.sub-table{width:auto;min-width:520px;background:#fff;border:1px solid #e0e0e0;border-radius:6px}'
+        '.det-btn{padding:4px 10px;border:1px solid #ccc;background:#fff;border-radius:5px;cursor:pointer;font-size:12px}'
+        '.det-btn:hover{background:#f1f3f4}.det-row td{background:#fafbfc;padding:10px 14px}'
+        '.sub-table{width:auto;min-width:500px;background:#fff;border:1px solid #e0e0e0;border-radius:6px}'
         '.sub-table th{background:#eef1f5;font-size:12px;padding:6px 10px}.sub-table td{font-size:12px;padding:6px 10px}'
+        '@media(max-width:768px){'
+        'body{margin:10px}h1{font-size:18px}.controls{width:100%}#search{width:100%}'
+        '.table-wrap{background:transparent;box-shadow:none;overflow:visible}'
+        '.main-table thead{display:none}'
+        '.main-table,.main-table tbody,.main-table tr,.main-table td{display:block;width:100%}'
+        '.main-table tr.main-row{background:#fff;border-radius:10px;padding:10px 12px;margin-bottom:10px;box-shadow:0 1px 3px rgba(0,0,0,0.08);border:1px solid #e6e8ec}'
+        '.main-table tr.main-row.unvisited{background:#fff5f5;border-color:#f5c2c0}'
+        '.main-table tr.main-row td{display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px dashed #eee;font-size:13px}'
+        '.main-table tr.main-row td:last-child{border-bottom:none;padding-top:8px}'
+        '.main-table tr.main-row td::before{content:attr(data-label);color:#666;font-size:12px}'
+        '.main-table tr.main-row td.col-name{font-size:15px;font-weight:600;border-bottom:1px solid #eee;padding-bottom:7px;margin-bottom:4px;word-break:break-all}'
+        '.main-table tr.main-row td.col-name::before,.main-table tr.main-row td.col-btn::before{display:none}'
+        '.det-btn{width:100%;padding:7px;font-size:13px}'
+        '.det-row{margin-top:-6px;margin-bottom:10px;border-radius:0 0 10px 10px;border:1px solid #e0e0e0;border-top:none}'
+        '.det-row td{padding:8px}'
+        '.sub-table{min-width:0;width:100%;border:none}'
+        '.sub-table thead{display:none}'
+        '.sub-table tr{border-bottom:1px solid #e5e5e5;padding:6px 0;margin-bottom:4px}'
+        '.sub-table tr:last-child{border-bottom:none;margin-bottom:0}'
+        '.sub-table td{display:flex;justify-content:space-between;padding:2px 0;border:none;font-size:12px}'
+        '.sub-table td::before{content:attr(data-label);color:#666}'
+        '}'
     )
     js = (
         "function filterRows(){const q=document.getElementById('search').value.toLowerCase();"
