@@ -77,11 +77,34 @@ def detect_device(ua: str, ip: str = "", my_ips: set = None) -> str:
         return "Linux"
     return "Другое"
 
-parser = argparse.ArgumentParser(description="Статистика посещений фотопроектов и галерей")
-parser.add_argument("project", nargs="?", help="Имя конкретной папки для детального просмотра")
-parser.add_argument("--from", dest="date_from", help="Начальная дата (ДД.ММ.ГГГГ)")
-parser.add_argument("--to", dest="date_to", help="Конечная дата (ДД.ММ.ГГГГ)")
-parser.add_argument("--ignore-ip", action="append", default=[], help="Дополнительный ваш IP")
+help_epilog = """
+Примеры использования:
+  ./stats.py                             Общая таблица по всем папкам за всё время
+  ./stats.py 73-08-Iwanna                Детальная статистика по конкретной папке (IP, устройства, время)
+  ./stats.py --from 18.12.2026           Статистика начиная с 18 декабря 2026 года
+  ./stats.py --from 10.12.2026 --to 18.12.2026   Статистика за конкретный период дат
+  ./stats.py 73-08-Iwanna --from 18.12.2026      Детали по папке начиная с указанной даты
+  ./stats.py --ignore-ip 1.2.3.4         Добавить ещё один свой IP-адрес на один запуск
+
+Обозначения в таблице:
+  (!)       Папку ещё не открывал ни один живой посетитель (Люди = 0)
+  Люди      Уникальные IP реальных пользователей (телефоны и ПК)
+  Другое    Уникальные IP с нестандартным User-Agent
+  Мои       Уникальные IP из списка IGNORE_IPS (ваши собственные проверки)
+  Боты      Поисковые краулеры и превью-боты мессенджеров (Google, Яндекс, Telegram, VK, WhatsApp)
+  Всего IP  Сумма уникальных посетителей (Люди + Другое + Мои + Боты)
+  Открытий  Общее количество загрузок страницы (включая повторные открытия с одного IP)
+"""
+
+parser = argparse.ArgumentParser(
+    description="Статистика посещений фотопроектов (/photoprojects/) и галерей (/gallery/).",
+    epilog=help_epilog,
+    formatter_class=argparse.RawDescriptionHelpFormatter
+)
+parser.add_argument("project", nargs="?", help="Имя конкретной папки для детального отчёта (необязательно)")
+parser.add_argument("--from", dest="date_from", metavar="ДД.ММ.ГГГГ", help="Начальная дата выборки (включительно)")
+parser.add_argument("--to", dest="date_to", metavar="ДД.ММ.ГГГГ", help="Конечная дата выборки (включительно)")
+parser.add_argument("--ignore-ip", action="append", default=[], metavar="IP", help="Дополнительный ваш IP для пометки как 'Мой IP'")
 args = parser.parse_args()
 
 my_ips = IGNORE_IPS | set(args.ignore_ip)
