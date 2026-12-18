@@ -118,38 +118,75 @@ def build_sections_data(visits):
                 b_v = [x for x in v_list if x["device"] == "Бот"]
                 u_h, u_o, u_m, u_b = len({x["ip"] for x in h_v}), len({x["ip"] for x in o_v}), len({x["ip"] for x in m_v}), len({x["ip"] for x in b_v})
                 last_r = h_v[0] if h_v else (o_v[0] if o_v else (v_list[0] if v_list else None))
+
+                by_ip = defaultdict(list)
+                for r in v_list:
+                    by_ip[r["ip"]].append(r)
+                ip_details = sorted(
+                    [{
+                        "ip": ip,
+                        "dev": it[0]["device"],
+                        "count": len(it),
+                        "first": min(x["dt"] for x in it).strftime("%d.%m.%Y %H:%M"),
+                        "last": max(x["dt"] for x in it).strftime("%d.%m.%Y %H:%M"),
+                        "last_ts": max(x["dt"] for x in it).timestamp()
+                    } for ip, it in by_ip.items()],
+                    key=lambda x: x["last_ts"], reverse=True
+                )
+
                 all_folders.append({
                     "name": name, "created": mtime, "humans": u_h, "others": u_o, "my": u_m, "bots": u_b,
                     "total_ips": u_h + u_o + u_m + u_b, "opens": len(v_list),
                     "last_dt": last_r["dt"].strftime("%d.%m.%Y %H:%M") if last_r else "-",
-                    "last_dev": last_r["device"] if last_r else "-"
+                    "last_dev": last_r["device"] if last_r else "-",
+                    "details": ip_details
                 })
         all_folders.sort(key=lambda x: (x["humans"] > 0, -x["created"].timestamp()))
         unvisited = sum(1 for x in all_folders if x["humans"] == 0)
         sections_data.append((sec_info["title"], len(all_folders), unvisited, all_folders))
     return sections_data
+
 def render_html_report(sections_data: list, period_label: str) -> str:
     now_str = datetime.now().strftime("%d.%m.%Y %H:%M:%S")
     blocks = []
+    row_idx = 0
     for title, total_cnt, unvisited_cnt, rows in sections_data:
         is_photoprojects = "photoprojects" in title
         sec_id = "sec-photoprojects" if is_photoprojects else "sec-gallery"
         link_prefix = "/photoprojects/" if is_photoprojects else "/gallery/"
         tr_list = []
         for r in rows:
+            row_idx += 1
+            det_id = f"det-{row_idx}"
             is_unvisited = (r["humans"] == 0)
-            tr_cls = ' class="unvisited"' if is_unvisited else ''
+            has_opens = (r["opens"] > 0)
+            tr_cls = ' class="main-row unvisited"' if is_unvisited else ' class="main-row"'
             badge = '<span class="badge zero">(!) 0</span>' if is_unvisited else f'<span class="badge ok">{r["humans"]}</span>'
             safe_name = html.escape(r["name"])
             c_dt = r["created"].strftime("%d.%m.%Y %H:%M")
+            btn = f'<button class="det-btn" onclick="toggleDet(\'{det_id}\',this)">▸ Детали</button>' if has_opens else '<span class="muted">—</span>'
+
             tr_list.append(
                 f"<tr{tr_cls}>"
                 f'<td><a href="{link_prefix}{safe_name}" target="_blank">{safe_name}</a></td>'
                 f"<td>{c_dt}</td><td>{badge}</td><td>{r['others']}</td>"
                 f"<td>{r['my']}</td><td>{r['bots']}</td><td><b>{r['total_ips']}</b></td>"
                 f"<td>{r['opens']}</td><td>{r['last_dt']}</td><td>{html.escape(r['last_dev'])}</td>"
+                f"<td>{btn}</td>"
                 f"</tr>"
             )
+            if has_opens:
+                sub_rows = "".join(
+                    f"<tr><td>{html.escape(d['ip'])}</td><td>{html.escape(d['dev'])}</td>"
+                    f"<td>{d['count']}</td><td>{d['first']}</td><td>{d['last']}</td></tr>"
+                    for d in r["details"]
+                )
+                tr_list.append(
+                    f'<tr id="{det_id}" class="det-row" style="display:none"><td colspan="11">'
+                    f'<table class="sub-table"><thead><tr>'
+                    f"<th>IP-адрес</th><th>Устройство</th><th>Открытий</th><th>Первый визит</th><th>Последний визит</th>"
+                    f"</tr></thead><tbody>{sub_rows}</tbody></table></td></tr>"
+                )
         blocks.append(
             f'<div id="{sec_id}" class="section-block">'
             f"<h2>{html.escape(title)}{html.escape(period_label)}</h2>"
@@ -157,7 +194,7 @@ def render_html_report(sections_data: list, period_label: str) -> str:
             f'НЕ ОТКРЫВАЛИ: <b class="red">{unvisited_cnt}</b></p>'
             f'<div class="table-wrap"><table><thead><tr>'
             f"<th>Папка</th><th>Создана</th><th>Люди</th><th>Другое</th><th>Мои</th>"
-            f"<th>Боты</th><th>Всего IP</th><th>Открытий</th><th>Последний визит</th><th>Устройство</th>"
+            f"<th>Боты</th><th>Всего IP</th><th>Открытий</th><th>Последний визит</th><th>Устройство</th><th>Подробно</th>"
             f"</tr></thead><tbody>{''.join(tr_list)}</tbody></table></div>"
             f"</div>"
         )
@@ -169,21 +206,27 @@ def render_html_report(sections_data: list, period_label: str) -> str:
         '.chk{display:flex;align-items:center;gap:6px;font-size:14px;cursor:pointer;user-select:none;background:#fff;padding:6px 10px;border:1px solid #ccc;border-radius:6px}'
         '.chk input{width:16px;height:16px;margin:0;cursor:pointer}'
         'h1{font-size:20px;margin:0}h2{font-size:17px;margin:24px 0 6px}.meta{margin:0 0 10px;font-size:14px}'
-        '.red{color:#c5221f}#search{padding:7px 12px;border:1px solid #ccc;border-radius:6px;font-size:14px;width:220px}'
+        '.red{color:#c5221f}.muted{color:#999}#search{padding:7px 12px;border:1px solid #ccc;border-radius:6px;font-size:14px;width:220px}'
         '.table-wrap{overflow-x:auto;background:#fff;border-radius:8px;box-shadow:0 1px 3px rgba(0,0,0,0.08)}'
         'table{width:100%;border-collapse:collapse;font-size:13px;white-space:nowrap}'
         'th,td{padding:8px 10px;text-align:left;border-bottom:1px solid #eee}th{background:#f1f3f4;font-weight:600}'
         'tr.unvisited{background:#fff4f3}a{color:#1a73e8;text-decoration:none}a:hover{text-decoration:underline}'
         '.badge{padding:2px 7px;border-radius:10px;font-weight:600;font-size:12px}'
         '.badge.zero{background:#fce8e6;color:#c5221f}.badge.ok{background:#e6f4ea;color:#137333}'
+        '.det-btn{padding:3px 8px;border:1px solid #ccc;background:#fff;border-radius:5px;cursor:pointer;font-size:12px}'
+        '.det-btn:hover{background:#f1f3f4}.det-row td{background:#fafbfc;padding:10px 16px}'
+        '.sub-table{width:auto;min-width:520px;background:#fff;border:1px solid #e0e0e0;border-radius:6px}'
+        '.sub-table th{background:#eef1f5;font-size:12px;padding:6px 10px}.sub-table td{font-size:12px;padding:6px 10px}'
     )
     js = (
         "function filterRows(){const q=document.getElementById('search').value.toLowerCase();"
-        "document.querySelectorAll('tbody tr').forEach(tr=>{"
-        "tr.style.display=tr.cells[0].innerText.toLowerCase().includes(q)?'':'none';});}"
+        "document.querySelectorAll('tr.main-row').forEach(tr=>{"
+        "const show=tr.cells[0].innerText.toLowerCase().includes(q);tr.style.display=show?'':'none';"
+        "const next=tr.nextElementSibling;if(next&&next.classList.contains('det-row')&&!show)next.style.display='none';});}"
+        "function toggleDet(id,btn){const row=document.getElementById(id);if(!row)return;"
+        "const open=row.style.display==='none';row.style.display=open?'':'none';btn.innerText=open?'▾ Скрыть':'▸ Детали';}"
         "function toggleSec(id,cb){const el=document.getElementById(id);"
-        "if(el)el.style.display=cb.checked?'':'none';"
-        "localStorage.setItem('vis_'+id,cb.checked?'1':'0');}"
+        "if(el)el.style.display=cb.checked?'':'none';localStorage.setItem('vis_'+id,cb.checked?'1':'0');}"
         "window.addEventListener('DOMContentLoaded',()=>{"
         "['sec-photoprojects','sec-gallery'].forEach(id=>{"
         "const v=localStorage.getItem('vis_'+id);const cb=document.getElementById('cb_'+id);"
@@ -202,6 +245,7 @@ def render_html_report(sections_data: list, period_label: str) -> str:
         f'</div></div>'
         f"{''.join(blocks)}<script>{js}</script></body></html>"
     )
+
 
 
 def generate_live_html(date_from: str = None, date_to: str = None) -> str:
