@@ -4,6 +4,7 @@ import sys
 import gzip
 import glob
 import re
+import html
 import argparse
 from urllib.parse import unquote
 from datetime import datetime, time
@@ -14,29 +15,25 @@ IGNORE_IPS = {
     "212.118.37.164",
 }
 
-# Префиксы IP-подсетей, принадлежащих серверам Google, Telegram, VK, Meta (превью ссылок и краулеры)
+# Префиксы IP-подсетей, принадлежащих серверам Google, Telegram, VK, Meta
 BOT_IP_PREFIXES = (
-    "74.125.",   # Google (Proxy / Preview / Crawlers)
-    "66.249.",   # Googlebot
-    "64.233.",   # Google
-    "149.154.",  # Telegram Link Preview
-    "91.108.",   # Telegram Link Preview
-    "87.240.",   # VK Link Preview
-    "95.142.",   # VK Link Preview
-    "173.252.",  # Meta (WhatsApp / Instagram / Facebook Preview)
-    "31.13.",    # Meta
+    "74.125.", "66.249.", "64.233.",
+    "149.154.", "91.108.",
+    "87.240.", "95.142.",
+    "173.252.", "31.13.",
 )
 
 HUMAN_DEVICES = {"iPhone", "iPad", "Android", "Windows", "Mac", "Linux"}
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 SECTIONS = {
     "photoprojects": {
         "title": "ФОТОПРОЕКТЫ (/photoprojects/)",
-        "dir": "/root/testflaskProject/static/images/photoprojects"
+        "dir": os.path.join(BASE_DIR, "static", "images", "photoprojects")
     },
     "gallery": {
         "title": "ГАЛЕРЕИ (/gallery/)",
-        "dir": "/root/testflaskProject/static/images/gallery"
+        "dir": os.path.join(BASE_DIR, "static", "images", "gallery")
     }
 }
 LOG_PATTERN = "/var/log/nginx/access.log*"
@@ -48,7 +45,7 @@ def parse_date(date_str: str, is_end: bool = False) -> datetime:
             return datetime.combine(d, time.max if is_end else time.min)
         except ValueError:
             continue
-    raise ValueError(f"Неверный формат даты: '{date_str}'. Используйте ДД.ММ.ГГГГ (например, 18.12.2026)")
+    raise ValueError(f"Неверный формат даты: '{date_str}'. Используйте ДД.ММ.ГГГГ")
 
 def detect_device(ua: str, ip: str = "", my_ips: set = None) -> str:
     if my_ips and ip in my_ips:
@@ -76,175 +73,203 @@ def detect_device(ua: str, ip: str = "", my_ips: set = None) -> str:
     if "linux" in u:
         return "Linux"
     return "Другое"
+def collect_visits(dt_from=None, dt_to=None, my_ips=None):
+    if my_ips is None:
+        my_ips = IGNORE_IPS
+    log_re = re.compile(
+        r'^(?P<ip>\S+) \S+ \S+ \[(?P<time>[^\]]+)\] '
+        r'"GET /(?P<section>photoprojects|gallery)/(?P<project>[^/\s?]+) HTTP/[^"]+" '
+        r'(?P<status>\d{3}) \d+ "[^"]*" "(?P<ua>[^"]*)"'
+    )
+    visits = {"photoprojects": defaultdict(list), "gallery": defaultdict(list)}
+    for log_file in sorted(glob.glob(LOG_PATTERN)):
+        opener = gzip.open if log_file.endswith(".gz") else open
+        try:
+            with opener(log_file, "rt", encoding="utf-8", errors="ignore") as f:
+                for line in f:
+                    m = log_re.search(line)
+                    if m and m.group("status") == "200":
+                        ip = m.group("ip")
+                        dt = datetime.strptime(m.group("time").split()[0], "%d/%b/%Y:%H:%M:%S")
+                        if (dt_from and dt < dt_from) or (dt_to and dt > dt_to):
+                            continue
+                        visits[m.group("section")][unquote(m.group("project"))].append({
+                            "dt": dt, "ip": ip, "device": detect_device(m.group("ua"), ip, my_ips)
+                        })
+        except Exception:
+            pass
+    return visits
 
-help_epilog = """
-Примеры использования:
-  ./stats.py                             Общая таблица по всем папкам за всё время
-  ./stats.py 73-08-Iwanna                Детальная статистика по конкретной папке (IP, устройства, время)
-  ./stats.py --from 18.12.2026           Статистика начиная с 18 декабря 2026 года
-  ./stats.py --from 10.12.2026 --to 18.12.2026   Статистика за конкретный период дат
-  ./stats.py 73-08-Iwanna --from 18.12.2026      Детали по папке начиная с указанной даты
-  ./stats.py --ignore-ip 1.2.3.4         Добавить ещё один свой IP-адрес на один запуск
-
-Обозначения в таблице:
-  (!)       Папку ещё не открывал ни один живой посетитель (Люди = 0)
-  Люди      Уникальные IP реальных пользователей (телефоны и ПК)
-  Другое    Уникальные IP с нестандартным User-Agent
-  Мои       Уникальные IP из списка IGNORE_IPS (ваши собственные проверки)
-  Боты      Поисковые краулеры и превью-боты мессенджеров (Google, Яндекс, Telegram, VK, WhatsApp)
-  Всего IP  Сумма уникальных посетителей (Люди + Другое + Мои + Боты)
-  Открытий  Общее количество загрузок страницы (включая повторные открытия с одного IP)
-"""
-
-parser = argparse.ArgumentParser(
-    description="Статистика посещений фотопроектов (/photoprojects/) и галерей (/gallery/).",
-    epilog=help_epilog,
-    formatter_class=argparse.RawDescriptionHelpFormatter
-)
-parser.add_argument("project", nargs="?", help="Имя конкретной папки для детального отчёта (необязательно)")
-parser.add_argument("--from", dest="date_from", metavar="ДД.ММ.ГГГГ", help="Начальная дата выборки (включительно)")
-parser.add_argument("--to", dest="date_to", metavar="ДД.ММ.ГГГГ", help="Конечная дата выборки (включительно)")
-parser.add_argument("--ignore-ip", action="append", default=[], metavar="IP", help="Дополнительный ваш IP для пометки как 'Мой IP'")
-args = parser.parse_args()
-
-my_ips = IGNORE_IPS | set(args.ignore_ip)
-
-try:
-    dt_from = parse_date(args.date_from, is_end=False) if args.date_from else None
-    dt_to = parse_date(args.date_to, is_end=True) if args.date_to else None
-except ValueError as e:
-    print(f"Ошибка: {e}")
-    sys.exit(1)
-
-log_re = re.compile(
-    r'^(?P<ip>\S+) \S+ \S+ \[(?P<time>[^\]]+)\] '
-    r'"GET /(?P<section>photoprojects|gallery)/(?P<project>[^/\s?]+) HTTP/[^"]+" '
-    r'(?P<status>\d{3}) \d+ "[^"]*" "(?P<ua>[^"]*)"'
-)
-
-visits = {
-    "photoprojects": defaultdict(list),
-    "gallery": defaultdict(list)
-}
-
-for log_file in sorted(glob.glob(LOG_PATTERN)):
-    opener = gzip.open if log_file.endswith(".gz") else open
-    try:
-        with opener(log_file, "rt", encoding="utf-8", errors="ignore") as f:
-            for line in f:
-                m = log_re.search(line)
-                if m and m.group("status") == "200":
-                    ip = m.group("ip")
-                    dt = datetime.strptime(m.group("time").split()[0], "%d/%b/%Y:%H:%M:%S")
-                    if dt_from and dt < dt_from:
-                        continue
-                    if dt_to and dt > dt_to:
-                        continue
-                    project_name = unquote(m.group("project"))
-                    visits[m.group("section")][project_name].append({
-                        "dt": dt,
-                        "ip": ip,
-                        "device": detect_device(m.group("ua"), ip, my_ips)
-                    })
-    except Exception as e:
-        print(f"Ошибка чтения {log_file}: {e}")
-
-period_label = ""
-if dt_from or dt_to:
-    f_str = dt_from.strftime("%d.%m.%Y") if dt_from else "начала"
-    t_str = dt_to.strftime("%d.%m.%Y") if dt_to else "настоящего момента"
-    period_label = f" [Период: с {f_str} по {t_str}]"
-
-# Детальный отчёт по конкретной папке
-if args.project:
-    target = args.project
-    found = False
+def build_sections_data(visits):
+    sections_data = []
     for sec_key, sec_info in SECTIONS.items():
-        records = visits[sec_key].get(target, [])
-        folder_exists = os.path.isdir(os.path.join(sec_info["dir"], target))
-        if records or folder_exists:
-            found = True
-            by_ip = defaultdict(list)
-            for r in records:
-                by_ip[r["ip"]].append(r)
+        base_dir = sec_info["dir"]
+        if not os.path.isdir(base_dir):
+            continue
+        all_folders = []
+        for name in os.listdir(base_dir):
+            full_path = os.path.join(base_dir, name)
+            if os.path.isdir(full_path):
+                mtime = datetime.fromtimestamp(os.path.getmtime(full_path))
+                v_list = sorted(visits[sec_key].get(name, []), key=lambda x: x["dt"], reverse=True)
+                h_v = [x for x in v_list if x["device"] in HUMAN_DEVICES]
+                o_v = [x for x in v_list if x["device"] == "Другое"]
+                m_v = [x for x in v_list if x["device"] == "Мой IP"]
+                b_v = [x for x in v_list if x["device"] == "Бот"]
+                u_h, u_o, u_m, u_b = len({x["ip"] for x in h_v}), len({x["ip"] for x in o_v}), len({x["ip"] for x in m_v}), len({x["ip"] for x in b_v})
+                last_r = h_v[0] if h_v else (o_v[0] if o_v else (v_list[0] if v_list else None))
+                all_folders.append({
+                    "name": name, "created": mtime, "humans": u_h, "others": u_o, "my": u_m, "bots": u_b,
+                    "total_ips": u_h + u_o + u_m + u_b, "opens": len(v_list),
+                    "last_dt": last_r["dt"].strftime("%d.%m.%Y %H:%M") if last_r else "-",
+                    "last_dev": last_r["device"] if last_r else "-"
+                })
+        all_folders.sort(key=lambda x: (x["humans"] > 0, -x["created"].timestamp()))
+        unvisited = sum(1 for x in all_folders if x["humans"] == 0)
+        sections_data.append((sec_info["title"], len(all_folders), unvisited, all_folders))
+    return sections_data
+def render_html_report(sections_data: list, period_label: str) -> str:
+    now_str = datetime.now().strftime("%d.%m.%Y %H:%M:%S")
+    blocks = []
+    for title, total_cnt, unvisited_cnt, rows in sections_data:
+        tr_list = []
+        link_prefix = "/photoprojects/" if "photoprojects" in title else "/gallery/"
+        for r in rows:
+            is_unvisited = (r["humans"] == 0)
+            tr_cls = ' class="unvisited"' if is_unvisited else ''
+            badge = '<span class="badge zero">(!) 0</span>' if is_unvisited else f'<span class="badge ok">{r["humans"]}</span>'
+            safe_name = html.escape(r["name"])
+            c_dt = r["created"].strftime("%d.%m.%Y %H:%M")
+            tr_list.append(
+                f"<tr{tr_cls}>"
+                f'<td><a href="{link_prefix}{safe_name}" target="_blank">{safe_name}</a></td>'
+                f"<td>{c_dt}</td><td>{badge}</td><td>{r['others']}</td>"
+                f"<td>{r['my']}</td><td>{r['bots']}</td><td><b>{r['total_ips']}</b></td>"
+                f"<td>{r['opens']}</td><td>{r['last_dt']}</td><td>{html.escape(r['last_dev'])}</td>"
+                f"</tr>"
+            )
+        blocks.append(
+            f"<h2>{html.escape(title)}{html.escape(period_label)}</h2>"
+            f'<p class="meta">Всего папок: <b>{total_cnt}</b> | Открывали люди: <b>{total_cnt - unvisited_cnt}</b> | '
+            f'НЕ ОТКРЫВАЛИ: <b class="red">{unvisited_cnt}</b></p>'
+            f'<div class="table-wrap"><table><thead><tr>'
+            f"<th>Папка</th><th>Создана</th><th>Люди</th><th>Другое</th><th>Мои</th>"
+            f"<th>Боты</th><th>Всего IP</th><th>Открытий</th><th>Последний визит</th><th>Устройство</th>"
+            f"</tr></thead><tbody>{''.join(tr_list)}</tbody></table></div>"
+        )
 
-            human_ips = {r["ip"] for r in records if r["device"] in HUMAN_DEVICES}
-            other_ips = {r["ip"] for r in records if r["device"] == "Другое"}
-            my_visit_ips = {r["ip"] for r in records if r["device"] == "Мой IP"}
-            bot_ips = {r["ip"] for r in records if r["device"] == "Бот"}
-            total_ips = len(human_ips) + len(other_ips) + len(my_visit_ips) + len(bot_ips)
+    css = (
+        'body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:16px;background:#f5f6f8;color:#222}'
+        '.top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:15px}'
+        'h1{font-size:20px;margin:0}h2{font-size:17px;margin:24px 0 6px}.meta{margin:0 0 10px;font-size:14px}'
+        '.red{color:#c5221f}input{padding:7px 12px;border:1px solid #ccc;border-radius:6px;font-size:14px;width:240px}'
+        '.table-wrap{overflow-x:auto;background:#fff;border-radius:8px;box-shadow:0 1px 3px rgba(0,0,0,0.08)}'
+        'table{width:100%;border-collapse:collapse;font-size:13px;white-space:nowrap}'
+        'th,td{padding:8px 10px;text-align:left;border-bottom:1px solid #eee}th{background:#f1f3f4;font-weight:600}'
+        'tr.unvisited{background:#fff4f3}a{color:#1a73e8;text-decoration:none}a:hover{text-decoration:underline}'
+        '.badge{padding:2px 7px;border-radius:10px;font-weight:600;font-size:12px}'
+        '.badge.zero{background:#fce8e6;color:#c5221f}.badge.ok{background:#e6f4ea;color:#137333}'
+    )
+    js = (
+        "function filterRows(){const q=document.getElementById('search').value.toLowerCase();"
+        "document.querySelectorAll('tbody tr').forEach(tr=>{"
+        "tr.style.display=tr.cells[0].innerText.toLowerCase().includes(q)?'':'none';});}"
+    )
+    return (
+        f'<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8">'
+        f'<meta name="viewport" content="width=device-width,initial-scale=1.0">'
+        f'<meta name="robots" content="noindex,nofollow">'
+        f"<title>Статистика посещений - my82.ru</title><style>{css}</style></head><body>"
+        f'<div class="top"><h1>Статистика папок (обновлено: {now_str})</h1>'
+        f'<input type="text" id="search" placeholder="Поиск по имени папки..." onkeyup="filterRows()"></div>'
+        f"{''.join(blocks)}<script>{js}</script></body></html>"
+    )
 
-            print(f"\n=== {sec_info['title']} -> {target}{period_label} | Людей: {len(human_ips)} | Другое: {len(other_ips)} | Мои: {len(my_visit_ips)} | Ботов: {len(bot_ips)} | Всего IP: {total_ips} | Открытий: {len(records)} ===")
-            if not by_ip:
-                print("За выбранный период по этой ссылке никто не заходил.")
-            else:
-                grouped = []
-                for ip, items in by_ip.items():
-                    items.sort(key=lambda x: x["dt"])
-                    grouped.append({
-                        "ip": ip,
-                        "count": len(items),
-                        "first_dt": items[0]["dt"],
-                        "last_dt": items[-1]["dt"],
-                        "device": items[-1]["device"]
-                    })
-                grouped.sort(key=lambda x: x["last_dt"], reverse=True)
+def generate_live_html(date_from: str = None, date_to: str = None) -> str:
+    dt_from = parse_date(date_from, is_end=False) if date_from else None
+    dt_to = parse_date(date_to, is_end=True) if date_to else None
+    period_label = ""
+    if dt_from or dt_to:
+        f_str = dt_from.strftime("%d.%m.%Y") if dt_from else "начала"
+        t_str = dt_to.strftime("%d.%m.%Y") if dt_to else "настоящего момента"
+        period_label = f" [Период: с {f_str} по {t_str}]"
+    visits = collect_visits(dt_from, dt_to, IGNORE_IPS)
+    sections_data = build_sections_data(visits)
+    return render_html_report(sections_data, period_label)
 
-                print(f"{'IP-адрес':<18} {'Устройство':<12} {'Открытий':<10} {'Первый визит':<18} {'Последний визит'}")
-                print("-" * 82)
-                for g in grouped:
-                    print(f"{g['ip']:<18} {g['device']:<12} {g['count']:<10} {g['first_dt'].strftime('%d.%m.%Y %H:%M'):<18} {g['last_dt'].strftime('%d.%m.%Y %H:%M')}")
-    if not found:
-        print(f"\nПапка '{target}' не найдена ни в photoprojects, ни в gallery.")
-    sys.exit(0)
+def main():
+    help_epilog = (
+        "Примеры использования:\n"
+        "  ./stats.py                                   Общая таблица по всем папкам\n"
+        "  ./stats.py 73-08-Iwanna                      Детали по конкретной папке\n"
+        "  ./stats.py --from 18.12.2026                 Статистика начиная с 18.12.2026\n"
+        "  ./stats.py --from 10.12.2026 --to 18.12.2026 Статистика за период дат\n"
+    )
+    parser = argparse.ArgumentParser(
+        description="Статистика посещений фотопроектов и галерей.",
+        epilog=help_epilog,
+        formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("project", nargs="?", help="Имя папки для детального отчёта")
+    parser.add_argument("--from", dest="date_from", metavar="ДД.ММ.ГГГГ", help="Начальная дата")
+    parser.add_argument("--to", dest="date_to", metavar="ДД.ММ.ГГГГ", help="Конечная дата")
+    parser.add_argument("--ignore-ip", action="append", default=[], metavar="IP", help="Дополнительный ваш IP")
+    args = parser.parse_args()
 
-# Общий отчёт по обоим разделам
-for sec_key, sec_info in SECTIONS.items():
-    base_dir = sec_info["dir"]
-    if not os.path.isdir(base_dir):
-        continue
+    my_ips = IGNORE_IPS | set(args.ignore_ip)
+    try:
+        dt_from = parse_date(args.date_from, is_end=False) if args.date_from else None
+        dt_to = parse_date(args.date_to, is_end=True) if args.date_to else None
+    except ValueError as e:
+        print(f"Ошибка: {e}")
+        sys.exit(1)
 
-    all_folders = []
-    for name in os.listdir(base_dir):
-        full_path = os.path.join(base_dir, name)
-        if os.path.isdir(full_path):
-            mtime = datetime.fromtimestamp(os.path.getmtime(full_path))
-            v_list = sorted(visits[sec_key].get(name, []), key=lambda x: x["dt"], reverse=True)
+    visits = collect_visits(dt_from, dt_to, my_ips)
+    period_label = ""
+    if dt_from or dt_to:
+        f_str = dt_from.strftime("%d.%m.%Y") if dt_from else "начала"
+        t_str = dt_to.strftime("%d.%m.%Y") if dt_to else "настоящего момента"
+        period_label = f" [Период: с {f_str} по {t_str}]"
 
-            human_visits = [x for x in v_list if x["device"] in HUMAN_DEVICES]
-            other_visits = [x for x in v_list if x["device"] == "Другое"]
-            my_visits = [x for x in v_list if x["device"] == "Мой IP"]
-            bot_visits = [x for x in v_list if x["device"] == "Бот"]
+    if args.project:
+        target = args.project
+        found = False
+        for sec_key, sec_info in SECTIONS.items():
+            records = visits[sec_key].get(target, [])
+            if records or os.path.isdir(os.path.join(sec_info["dir"], target)):
+                found = True
+                by_ip = defaultdict(list)
+                for r in records:
+                    by_ip[r["ip"]].append(r)
+                h_ips = {r["ip"] for r in records if r["device"] in HUMAN_DEVICES}
+                o_ips = {r["ip"] for r in records if r["device"] == "Другое"}
+                m_ips = {r["ip"] for r in records if r["device"] == "Мой IP"}
+                b_ips = {r["ip"] for r in records if r["device"] == "Бот"}
+                tot = len(h_ips) + len(o_ips) + len(m_ips) + len(b_ips)
+                print(f"\n=== {sec_info['title']} -> {target}{period_label} | Людей: {len(h_ips)} | Другое: {len(o_ips)} | Мои: {len(m_ips)} | Ботов: {len(b_ips)} | Всего IP: {tot} | Открытий: {len(records)} ===")
+                if not by_ip:
+                    print("За выбранный период по этой ссылке никто не заходил.")
+                else:
+                    grouped = sorted(
+                        [{"ip": ip, "count": len(it), "first": min(x["dt"] for x in it), "last": max(x["dt"] for x in it), "dev": it[-1]["device"]} for ip, it in by_ip.items()],
+                        key=lambda x: x["last"], reverse=True
+                    )
+                    print(f"{'IP-адрес':<18} {'Устройство':<12} {'Открытий':<10} {'Первый визит':<18} {'Последний визит'}")
+                    print("-" * 82)
+                    for g in grouped:
+                        print(f"{g['ip']:<18} {g['dev']:<12} {g['count']:<10} {g['first'].strftime('%d.%m.%Y %H:%M'):<18} {g['last'].strftime('%d.%m.%Y %H:%M')}")
+        if not found:
+            print(f"\nПапка '{target}' не найдена ни в photoprojects, ни в gallery.")
+        sys.exit(0)
 
-            unique_humans = len({x["ip"] for x in human_visits})
-            unique_others = len({x["ip"] for x in other_visits})
-            unique_my = len({x["ip"] for x in my_visits})
-            unique_bots = len({x["ip"] for x in bot_visits})
-            total_unique_ips = unique_humans + unique_others + unique_my + unique_bots
+    for title, total_cnt, unvisited, all_folders in build_sections_data(visits):
+        print(f"\n==================== {title}{period_label} ====================")
+        print(f"Всего папок: {total_cnt} | Открывали люди: {total_cnt - unvisited} | НЕ ОТКРЫВАЛИ: {unvisited}\n")
+        print(f"{'Папка':<30} {'Создана':<17} {'Люди':<6} {'Другое':<8} {'Мои':<5} {'Боты':<6} {'Всего IP':<10} {'Открытий':<10} {'Последний визит':<17} {'Устройство'}")
+        print("-" * 125)
+        for r in all_folders:
+            n_col = f"{'(!) ' if r['humans'] == 0 else '    '}{r['name']}"
+            print(f"{n_col:<30} {r['created'].strftime('%d.%m.%Y %H:%M'):<17} {r['humans']:<6} {r['others']:<8} {r['my']:<5} {r['bots']:<6} {r['total_ips']:<10} {r['opens']:<10} {r['last_dt']:<17} {r['last_dev']}")
 
-            last_record = human_visits[0] if human_visits else (other_visits[0] if other_visits else (v_list[0] if v_list else None))
-
-            all_folders.append({
-                "name": name,
-                "created": mtime,
-                "humans": unique_humans,
-                "others": unique_others,
-                "my": unique_my,
-                "bots": unique_bots,
-                "total_ips": total_unique_ips,
-                "opens": len(v_list),
-                "last_dt": last_record["dt"].strftime("%d.%m.%Y %H:%M") if last_record else "—",
-                "last_dev": last_record["device"] if last_record else "—"
-            })
-
-    all_folders.sort(key=lambda x: (x["humans"] > 0, -x["created"].timestamp()))
-
-    unvisited = sum(1 for x in all_folders if x["humans"] == 0)
-    print(f"\n==================== {sec_info['title']}{period_label} ====================")
-    print(f"Всего папок: {len(all_folders)} | Открывали люди: {len(all_folders) - unvisited} | НЕ ОТКРЫВАЛИ: {unvisited}\n")
-    print(f"{'Папка':<30} {'Создана':<17} {'Люди':<6} {'Другое':<8} {'Мои':<5} {'Боты':<6} {'Всего IP':<10} {'Открытий':<10} {'Последний визит':<17} {'Устройство'}")
-    print("-" * 125)
-    for row in all_folders:
-        mark = "(!) " if row["humans"] == 0 else "    "
-        name_col = f"{mark}{row['name']}"
-        print(f"{name_col:<30} {row['created'].strftime('%d.%m.%Y %H:%M'):<17} {row['humans']:<6} {row['others']:<8} {row['my']:<5} {row['bots']:<6} {row['total_ips']:<10} {row['opens']:<10} {row['last_dt']:<17} {row['last_dev']}")
+if __name__ == "__main__":
+    main()
