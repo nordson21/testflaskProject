@@ -164,13 +164,16 @@ def render_html_report(sections_data: list, period_label: str) -> str:
             badge = '<span class="badge zero">(!) 0</span>' if is_unvisited else f'<span class="badge ok">{r["humans"]}</span>'
             safe_name = html.escape(r["name"])
             c_dt = r["created"].strftime("%d.%m.%Y %H:%M")
-            btn = f'<button class="det-btn" onclick="toggleDet(\'{det_id}\',this)">▸ Детали</button>' if has_opens else '<span class="muted">—</span>'
+            btn = f'<button class="det-btn" onclick="toggleDet(\'{det_id}\',this);event.stopPropagation()">▸ Детали</button>' if has_opens else '<span class="muted">—</span>'
 
             tr_list.append(
-                f"<tr{tr_cls}>"
-                f'<td class="col-name"><a href="{link_prefix}{safe_name}" target="_blank">{safe_name}</a></td>'
+                f'<tr{tr_cls} onclick="toggleCard(this,\'{det_id}\')">'
+                f'<td class="col-name">'
+                f'<a href="{link_prefix}{safe_name}" target="_blank" onclick="event.stopPropagation()">{safe_name}</a>'
+                f'<span class="mob-right">{badge}<span class="mob-arr">▾</span></span>'
+                f'</td>'
                 f'<td data-label="Создана">{c_dt}</td>'
-                f'<td data-label="Люди">{badge}</td>'
+                f'<td class="col-humans" data-label="Люди">{badge}</td>'
                 f'<td data-label="Другое">{r["others"]}</td>'
                 f'<td data-label="Мои">{r["my"]}</td>'
                 f'<td data-label="Боты">{r["bots"]}</td>'
@@ -207,7 +210,6 @@ def render_html_report(sections_data: list, period_label: str) -> str:
             f"</tr></thead><tbody>{''.join(tr_list)}</tbody></table></div>"
             f"</div>"
         )
-
     css = (
         '*{box-sizing:border-box}'
         'body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:16px;background:#f5f6f8;color:#222}'
@@ -221,6 +223,7 @@ def render_html_report(sections_data: list, period_label: str) -> str:
         'table{width:100%;border-collapse:collapse;font-size:13px}'
         'th,td{padding:8px 10px;text-align:left;border-bottom:1px solid #eee}th{background:#f1f3f4;font-weight:600;white-space:nowrap}'
         'tr.unvisited{background:#fff4f3}a{color:#1a73e8;text-decoration:none}a:hover{text-decoration:underline}'
+        '.mob-right{display:none}'
         '.badge{padding:2px 8px;border-radius:10px;font-weight:600;font-size:12px;display:inline-block}'
         '.badge.zero{background:#fce8e6;color:#c5221f}.badge.ok{background:#e6f4ea;color:#137333}'
         '.det-btn{padding:4px 10px;border:1px solid #ccc;background:#fff;border-radius:5px;cursor:pointer;font-size:12px}'
@@ -232,15 +235,21 @@ def render_html_report(sections_data: list, period_label: str) -> str:
         '.table-wrap{background:transparent;box-shadow:none;overflow:visible}'
         '.main-table thead{display:none}'
         '.main-table,.main-table tbody,.main-table tr,.main-table td{display:block;width:100%}'
-        '.main-table tr.main-row{background:#fff;border-radius:10px;padding:10px 12px;margin-bottom:10px;box-shadow:0 1px 3px rgba(0,0,0,0.08);border:1px solid #e6e8ec}'
+        '.main-table tr.main-row{background:#fff;border-radius:8px;padding:8px 12px;margin-bottom:6px;box-shadow:0 1px 2px rgba(0,0,0,0.06);border:1px solid #e6e8ec;cursor:pointer}'
         '.main-table tr.main-row.unvisited{background:#fff5f5;border-color:#f5c2c0}'
-        '.main-table tr.main-row td{display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px dashed #eee;font-size:13px}'
-        '.main-table tr.main-row td:last-child{border-bottom:none;padding-top:8px}'
+        '.main-table tr.main-row td{display:none;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px dashed #eee;font-size:13px}'
+        '.main-table tr.main-row.expanded td{display:flex}'
+        '.main-table tr.main-row td.col-name{display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:600;border-bottom:none;padding:2px 0;gap:8px}'
+        '.main-table tr.main-row.expanded td.col-name{border-bottom:1px solid #eee;padding-bottom:7px;margin-bottom:4px}'
+        '.main-table tr.main-row td.col-name a{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
+        '.mob-right{display:flex;align-items:center;gap:6px;flex-shrink:0}'
+        '.mob-arr{color:#888;font-size:12px;transition:transform 0.15s}'
+        '.main-table tr.main-row.expanded .mob-arr{transform:rotate(180deg)}'
+        '.main-table tr.main-row.expanded td.col-humans,.main-table tr.main-row.expanded td.col-btn{display:none}'
+        '.main-table tr.main-row td:nth-last-child(2){border-bottom:none}'
         '.main-table tr.main-row td::before{content:attr(data-label);color:#666;font-size:12px}'
-        '.main-table tr.main-row td.col-name{font-size:15px;font-weight:600;border-bottom:1px solid #eee;padding-bottom:7px;margin-bottom:4px;word-break:break-all}'
-        '.main-table tr.main-row td.col-name::before,.main-table tr.main-row td.col-btn::before{display:none}'
-        '.det-btn{width:100%;padding:7px;font-size:13px}'
-        '.det-row{margin-top:-6px;margin-bottom:10px;border-radius:0 0 10px 10px;border:1px solid #e0e0e0;border-top:none}'
+        '.main-table tr.main-row td.col-name::before{display:none}'
+        '.det-row{margin-top:-6px;margin-bottom:6px;border-radius:0 0 8px 8px;border:1px solid #e0e0e0;border-top:none}'
         '.det-row td{padding:8px}'
         '.sub-table{min-width:0;width:100%;border:none}'
         '.sub-table thead{display:none}'
@@ -256,7 +265,10 @@ def render_html_report(sections_data: list, period_label: str) -> str:
         "const show=tr.cells[0].innerText.toLowerCase().includes(q);tr.style.display=show?'':'none';"
         "const next=tr.nextElementSibling;if(next&&next.classList.contains('det-row')&&!show)next.style.display='none';});}"
         "function toggleDet(id,btn){const row=document.getElementById(id);if(!row)return;"
-        "const open=row.style.display==='none';row.style.display=open?'':'none';btn.innerText=open?'▾ Скрыть':'▸ Детали';}"
+        "const open=row.style.display==='none';row.style.display=open?'':'none';if(btn)btn.innerText=open?'▾ Скрыть':'▸ Детали';}"
+        "function toggleCard(tr,detId){if(window.innerWidth>768)return;"
+        "const exp=tr.classList.toggle('expanded');"
+        "const row=document.getElementById(detId);if(row)row.style.display=exp?'':'none';}"
         "function toggleSec(id,cb){const el=document.getElementById(id);"
         "if(el)el.style.display=cb.checked?'':'none';localStorage.setItem('vis_'+id,cb.checked?'1':'0');}"
         "window.addEventListener('DOMContentLoaded',()=>{"
@@ -277,6 +289,7 @@ def render_html_report(sections_data: list, period_label: str) -> str:
         f'</div></div>'
         f"{''.join(blocks)}<script>{js}</script></body></html>"
     )
+
 
 
 
