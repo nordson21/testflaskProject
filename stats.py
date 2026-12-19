@@ -133,7 +133,8 @@ def build_sections_data(visits_data):
                 o_v = [x for x in v_list if x["device"] == "Другое"]
                 m_v = [x for x in v_list if x["device"] == "Мой IP"]
                 b_v = [x for x in v_list if x["device"] == "Бот"]
-                u_h = len({x["ip"] for x in h_v})
+                human_ips = {x["ip"] for x in h_v}
+                u_h = len(human_ips)
                 u_o = len({x["ip"] for x in o_v})
                 u_m = len({x["ip"] for x in m_v})
                 u_b = len({x["ip"] for x in b_v})
@@ -157,16 +158,16 @@ def build_sections_data(visits_data):
                     key=lambda x: x["last_ts"], reverse=True
                 )
 
-                human_ips = {x["ip"] for x in h_v}
-                any_price = any("price" in ip_actions.get(ip, set()) for ip in human_ips)
+                price_count = sum(1 for ip in human_ips if "price" in ip_actions.get(ip, set()))
                 any_home = any("home" in ip_actions.get(ip, set()) for ip in human_ips)
 
                 all_folders.append({
-                    "name": name, "created": mtime, "humans": u_h, "others": u_o, "my": u_m, "bots": u_b,
+                    "name": name, "created": mtime, "humans": u_h, "prices": price_count,
+                    "others": u_o, "my": u_m, "bots": u_b,
                     "total_ips": u_h + u_o + u_m + u_b, "opens": len(v_list),
                     "last_dt": last_r["dt"].strftime("%d.%m.%Y %H:%M") if last_r else "-",
                     "last_dev": last_r["device"] if last_r else "-",
-                    "any_price": any_price, "any_home": any_home,
+                    "any_price": price_count > 0, "any_home": any_home,
                     "details": ip_details
                 })
         all_folders.sort(key=lambda x: (x["humans"] > 0, -x["created"].timestamp()))
@@ -190,6 +191,7 @@ def render_html_report(sections_data: list, period_label: str) -> str:
             has_opens = (r["opens"] > 0)
             tr_cls = ' class="main-row unvisited"' if is_unvisited else ' class="main-row"'
             badge = '<span class="badge zero">(!) 0</span>' if is_unvisited else f'<span class="badge ok">{r["humans"]}</span>'
+            price_cell = f'<span class="yes">{r["prices"]}</span>' if r["prices"] > 0 else '<span class="muted">0</span>'
             safe_name = html.escape(r["name"])
             c_dt = r["created"].strftime("%d.%m.%Y %H:%M")
             tags = ""
@@ -207,6 +209,7 @@ def render_html_report(sections_data: list, period_label: str) -> str:
                 f'</td>'
                 f'<td data-label="Создана">{c_dt}</td>'
                 f'<td class="col-humans" data-label="Люди">{badge}</td>'
+                f'<td data-label="Цены">{price_cell}</td>'
                 f'<td data-label="Другое">{r["others"]}</td>'
                 f'<td data-label="Мои">{r["my"]}</td>'
                 f'<td data-label="Боты">{r["bots"]}</td>'
@@ -229,7 +232,7 @@ def render_html_report(sections_data: list, period_label: str) -> str:
                     for d in r["details"]
                 )
                 tr_list.append(
-                    f'<tr id="{det_id}" class="det-row" style="display:none"><td colspan="11">'
+                    f'<tr id="{det_id}" class="det-row" style="display:none"><td colspan="12">'
                     f'<table class="sub-table"><thead><tr>'
                     f"<th>IP-адрес</th><th>Устройство</th><th>Открытий</th><th>Цены</th><th>Главная</th><th>Первый визит</th><th>Последний визит</th>"
                     f"</tr></thead><tbody>{sub_rows}</tbody></table></td></tr>"
@@ -240,7 +243,7 @@ def render_html_report(sections_data: list, period_label: str) -> str:
             f'<p class="meta">Всего папок: <b>{total_cnt}</b> | Открывали люди: <b>{total_cnt - unvisited_cnt}</b> | '
             f'НЕ ОТКРЫВАЛИ: <b class="red">{unvisited_cnt}</b></p>'
             f'<div class="table-wrap"><table class="main-table"><thead><tr>'
-            f"<th>Папка</th><th>Создана</th><th>Люди</th><th>Другое</th><th>Мои</th>"
+            f"<th>Папка</th><th>Создана</th><th>Люди</th><th>Цены</th><th>Другое</th><th>Мои</th>"
             f"<th>Боты</th><th>Всего IP</th><th>Открытий</th><th>Последний визит</th><th>Устройство</th><th>Подробно</th>"
             f"</tr></thead><tbody>{''.join(tr_list)}</tbody></table></div>"
             f"</div>"
@@ -408,14 +411,14 @@ def main():
             print(f"\nПапка '{target}' не найдена ни в photoprojects, ни в gallery.")
         sys.exit(0)
 
-    for title, total_cnt, unvisited, all_folders in build_sections_data(visits):
+    for title, total_cnt, unvisited, all_folders in build_sections_data((visits, {})):
         print(f"\n==================== {title}{period_label} ====================")
         print(f"Всего папок: {total_cnt} | Открывали люди: {total_cnt - unvisited} | НЕ ОТКРЫВАЛИ: {unvisited}\n")
-        print(f"{'Папка':<30} {'Создана':<17} {'Люди':<6} {'Другое':<8} {'Мои':<5} {'Боты':<6} {'Всего IP':<10} {'Открытий':<10} {'Последний визит':<17} {'Устройство'}")
-        print("-" * 125)
+        print(f"{'Папка':<30} {'Создана':<17} {'Люди':<6} {'Цены':<6} {'Другое':<8} {'Мои':<5} {'Боты':<6} {'Всего IP':<10} {'Открытий':<10} {'Последний визит':<17} {'Устройство'}")
+        print("-" * 131)
         for r in all_folders:
             n_col = f"{'(!) ' if r['humans'] == 0 else '    '}{r['name']}"
-            print(f"{n_col:<30} {r['created'].strftime('%d.%m.%Y %H:%M'):<17} {r['humans']:<6} {r['others']:<8} {r['my']:<5} {r['bots']:<6} {r['total_ips']:<10} {r['opens']:<10} {r['last_dt']:<17} {r['last_dev']}")
+            print(f"{n_col:<30} {r['created'].strftime('%d.%m.%Y %H:%M'):<17} {r['humans']:<6} {r['prices']:<6} {r['others']:<8} {r['my']:<5} {r['bots']:<6} {r['total_ips']:<10} {r['opens']:<10} {r['last_dt']:<17} {r['last_dev']}")
 
 if __name__ == "__main__":
     main()
