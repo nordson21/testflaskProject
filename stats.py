@@ -12,7 +12,7 @@ from collections import defaultdict
 
 # Ваши собственные IP-адреса
 IGNORE_IPS = {
-    "212.118.37.164",
+    "212.118.37.164", "31.135.104.45"
 }
 
 # Префиксы IP-подсетей, принадлежащих серверам Google, Telegram, VK, Meta
