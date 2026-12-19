@@ -192,12 +192,17 @@ def render_html_report(sections_data: list, period_label: str) -> str:
             badge = '<span class="badge zero">(!) 0</span>' if is_unvisited else f'<span class="badge ok">{r["humans"]}</span>'
             safe_name = html.escape(r["name"])
             c_dt = r["created"].strftime("%d.%m.%Y %H:%M")
+            tags = ""
+            if r["any_price"]:
+                tags += '<span class="tag-mini" title="Смотрели цены">₽</span>'
+            if r["any_home"]:
+                tags += '<span class="tag-mini" title="Переходили на главную">🏠</span>'
             btn = f'<button class="det-btn" onclick="toggleDet(\'{det_id}\',this);event.stopPropagation()">▸ Детали</button>' if has_opens else '<span class="muted">—</span>'
 
             tr_list.append(
                 f'<tr{tr_cls} onclick="toggleCard(this,\'{det_id}\')">'
                 f'<td class="col-name">'
-                f'<a href="{link_prefix}{safe_name}" target="_blank" onclick="event.stopPropagation()">{safe_name}</a>'
+                f'<span class="name-wrap"><a href="{link_prefix}{safe_name}" target="_blank" onclick="event.stopPropagation()">{safe_name}</a>{tags}</span>'
                 f'<span class="mob-right">{badge}<span class="mob-arr">▾</span></span>'
                 f'</td>'
                 f'<td data-label="Создана">{c_dt}</td>'
@@ -217,6 +222,8 @@ def render_html_report(sections_data: list, period_label: str) -> str:
                     f'<tr><td data-label="IP">{html.escape(d["ip"])}</td>'
                     f'<td data-label="Устройство">{html.escape(d["dev"])}</td>'
                     f'<td data-label="Открытий">{d["count"]}</td>'
+                    f'<td data-label="Цены">{"<span class=yes>✓ Да</span>" if d["saw_price"] else "<span class=muted>—</span>"}</td>'
+                    f'<td data-label="Главная">{"<span class=yes>✓ Да</span>" if d["saw_home"] else "<span class=muted>—</span>"}</td>'
                     f'<td data-label="Первый">{d["first"]}</td>'
                     f'<td data-label="Последний">{d["last"]}</td></tr>'
                     for d in r["details"]
@@ -224,7 +231,7 @@ def render_html_report(sections_data: list, period_label: str) -> str:
                 tr_list.append(
                     f'<tr id="{det_id}" class="det-row" style="display:none"><td colspan="11">'
                     f'<table class="sub-table"><thead><tr>'
-                    f"<th>IP-адрес</th><th>Устройство</th><th>Открытий</th><th>Первый визит</th><th>Последний визит</th>"
+                    f"<th>IP-адрес</th><th>Устройство</th><th>Открытий</th><th>Цены</th><th>Главная</th><th>Первый визит</th><th>Последний визит</th>"
                     f"</tr></thead><tbody>{sub_rows}</tbody></table></td></tr>"
                 )
         blocks.append(
@@ -246,17 +253,20 @@ def render_html_report(sections_data: list, period_label: str) -> str:
         '.chk{display:flex;align-items:center;gap:6px;font-size:14px;cursor:pointer;user-select:none;background:#fff;padding:7px 10px;border:1px solid #ccc;border-radius:6px}'
         '.chk input{width:16px;height:16px;margin:0;cursor:pointer}'
         'h1{font-size:20px;margin:0}h2{font-size:17px;margin:24px 0 6px}.meta{margin:0 0 10px;font-size:14px}'
-        '.red{color:#c5221f}.muted{color:#999}#search{padding:8px 12px;border:1px solid #ccc;border-radius:6px;font-size:14px;width:220px}'
+        '.red{color:#c5221f}.muted{color:#999}.yes{color:#137333;font-weight:600}'
+        '#search{padding:8px 12px;border:1px solid #ccc;border-radius:6px;font-size:14px;width:220px}'
         '.table-wrap{overflow-x:auto;background:#fff;border-radius:8px;box-shadow:0 1px 3px rgba(0,0,0,0.08)}'
         'table{width:100%;border-collapse:collapse;font-size:13px}'
         'th,td{padding:8px 10px;text-align:left;border-bottom:1px solid #eee}th{background:#f1f3f4;font-weight:600;white-space:nowrap}'
         'tr.unvisited{background:#fff4f3}a{color:#1a73e8;text-decoration:none}a:hover{text-decoration:underline}'
+        '.name-wrap{display:inline-flex;align-items:center;gap:5px}'
+        '.tag-mini{background:#e8f0fe;color:#1967d2;font-size:11px;padding:1px 5px;border-radius:4px;font-weight:600}'
         '.mob-right{display:none}'
         '.badge{padding:2px 8px;border-radius:10px;font-weight:600;font-size:12px;display:inline-block}'
         '.badge.zero{background:#fce8e6;color:#c5221f}.badge.ok{background:#e6f4ea;color:#137333}'
         '.det-btn{padding:4px 10px;border:1px solid #ccc;background:#fff;border-radius:5px;cursor:pointer;font-size:12px}'
         '.det-btn:hover{background:#f1f3f4}.det-row td{background:#fafbfc;padding:10px 14px}'
-        '.sub-table{width:auto;min-width:500px;background:#fff;border:1px solid #e0e0e0;border-radius:6px}'
+        '.sub-table{width:auto;min-width:620px;background:#fff;border:1px solid #e0e0e0;border-radius:6px}'
         '.sub-table th{background:#eef1f5;font-size:12px;padding:6px 10px}.sub-table td{font-size:12px;padding:6px 10px}'
         '@media(max-width:768px){'
         'body{margin:10px}h1{font-size:18px}.controls{width:100%}#search{width:100%}'
@@ -269,7 +279,7 @@ def render_html_report(sections_data: list, period_label: str) -> str:
         '.main-table tr.main-row.expanded td{display:flex}'
         '.main-table tr.main-row td.col-name{display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:600;border-bottom:none;padding:2px 0;gap:8px}'
         '.main-table tr.main-row.expanded td.col-name{border-bottom:1px solid #eee;padding-bottom:7px;margin-bottom:4px}'
-        '.main-table tr.main-row td.col-name a{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
+        '.name-wrap{overflow:hidden}.name-wrap a{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
         '.mob-right{display:flex;align-items:center;gap:6px;flex-shrink:0}'
         '.mob-arr{color:#888;font-size:12px;transition:transform 0.15s}'
         '.main-table tr.main-row.expanded .mob-arr{transform:rotate(180deg)}'
