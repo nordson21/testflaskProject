@@ -73,15 +73,21 @@ def detect_device(ua: str, ip: str = "", my_ips: set = None) -> str:
     if "linux" in u:
         return "Linux"
     return "Другое"
+
+
 def collect_visits(dt_from=None, dt_to=None, my_ips=None):
     if my_ips is None:
         my_ips = IGNORE_IPS
     log_re = re.compile(
         r'^(?P<ip>\S+) \S+ \S+ \[(?P<time>[^\]]+)\] '
-        r'"GET /(?P<section>photoprojects|gallery)/(?P<project>[^/\s?]+) HTTP/[^"]+" '
+        r'"GET (?P<path>/[^?\s]*)(?:\?[^"\s]*)? HTTP/[^"]+" '
         r'(?P<status>\d{3}) \d+ "[^"]*" "(?P<ua>[^"]*)"'
     )
+    proj_re = re.compile(r'^/(?P<section>photoprojects|gallery)/(?P<project>[^/]+)$')
+
     visits = {"photoprojects": defaultdict(list), "gallery": defaultdict(list)}
+    ip_actions = defaultdict(set)
+
     for log_file in sorted(glob.glob(LOG_PATTERN)):
         opener = gzip.open if log_file.endswith(".gz") else open
         try:
@@ -93,14 +99,25 @@ def collect_visits(dt_from=None, dt_to=None, my_ips=None):
                         dt = datetime.strptime(m.group("time").split()[0], "%d/%b/%Y:%H:%M:%S")
                         if (dt_from and dt < dt_from) or (dt_to and dt > dt_to):
                             continue
-                        visits[m.group("section")][unquote(m.group("project"))].append({
-                            "dt": dt, "ip": ip, "device": detect_device(m.group("ua"), ip, my_ips)
-                        })
+                        path = m.group("path")
+                        if path == "/":
+                            ip_actions[ip].add("home")
+                        elif path in ("/photoproject_price", "/matinee_price"):
+                            ip_actions[ip].add("price")
+                        else:
+                            pm = proj_re.match(path)
+                            if pm:
+                                visits[pm.group("section")][unquote(pm.group("project"))].append({
+                                    "dt": dt,
+                                    "ip": ip,
+                                    "device": detect_device(m.group("ua"), ip, my_ips)
+                                })
         except Exception:
             pass
-    return visits
+    return visits, ip_actions
 
-def build_sections_data(visits):
+def build_sections_data(visits_data):
+    visits, ip_actions = visits_data
     sections_data = []
     for sec_key, sec_info in SECTIONS.items():
         base_dir = sec_info["dir"]
@@ -116,17 +133,23 @@ def build_sections_data(visits):
                 o_v = [x for x in v_list if x["device"] == "Другое"]
                 m_v = [x for x in v_list if x["device"] == "Мой IP"]
                 b_v = [x for x in v_list if x["device"] == "Бот"]
-                u_h, u_o, u_m, u_b = len({x["ip"] for x in h_v}), len({x["ip"] for x in o_v}), len({x["ip"] for x in m_v}), len({x["ip"] for x in b_v})
+                u_h = len({x["ip"] for x in h_v})
+                u_o = len({x["ip"] for x in o_v})
+                u_m = len({x["ip"] for x in m_v})
+                u_b = len({x["ip"] for x in b_v})
                 last_r = h_v[0] if h_v else (o_v[0] if o_v else (v_list[0] if v_list else None))
 
                 by_ip = defaultdict(list)
                 for r in v_list:
                     by_ip[r["ip"]].append(r)
+
                 ip_details = sorted(
                     [{
                         "ip": ip,
                         "dev": it[0]["device"],
                         "count": len(it),
+                        "saw_price": "price" in ip_actions.get(ip, set()),
+                        "saw_home": "home" in ip_actions.get(ip, set()),
                         "first": min(x["dt"] for x in it).strftime("%d.%m.%Y %H:%M"),
                         "last": max(x["dt"] for x in it).strftime("%d.%m.%Y %H:%M"),
                         "last_ts": max(x["dt"] for x in it).timestamp()
@@ -134,11 +157,16 @@ def build_sections_data(visits):
                     key=lambda x: x["last_ts"], reverse=True
                 )
 
+                human_ips = {x["ip"] for x in h_v}
+                any_price = any("price" in ip_actions.get(ip, set()) for ip in human_ips)
+                any_home = any("home" in ip_actions.get(ip, set()) for ip in human_ips)
+
                 all_folders.append({
                     "name": name, "created": mtime, "humans": u_h, "others": u_o, "my": u_m, "bots": u_b,
                     "total_ips": u_h + u_o + u_m + u_b, "opens": len(v_list),
                     "last_dt": last_r["dt"].strftime("%d.%m.%Y %H:%M") if last_r else "-",
                     "last_dev": last_r["device"] if last_r else "-",
+                    "any_price": any_price, "any_home": any_home,
                     "details": ip_details
                 })
         all_folders.sort(key=lambda x: (x["humans"] > 0, -x["created"].timestamp()))
