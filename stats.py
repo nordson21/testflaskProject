@@ -370,7 +370,7 @@ def main():
         print(f"Ошибка: {e}")
         sys.exit(1)
 
-    visits = collect_visits(dt_from, dt_to, my_ips)
+    visits, _ = collect_visits(dt_from, dt_to, my_ips)
     period_label = ""
     if dt_from or dt_to:
         f_str = dt_from.strftime("%d.%m.%Y") if dt_from else "начала"
