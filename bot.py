@@ -12,7 +12,6 @@ from urllib.parse import unquote
 from datetime import datetime, date
 import stats
 
-# ВСТАВЬТЕ ВАШИ ДАННЫЕ ОТ @BotFather И @userinfobot:
 SECRET_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bot_secret.txt")
 with open(SECRET_FILE, "r", encoding="utf-8") as _f:
     _lines = [line.strip() for line in _f if line.strip() and not line.startswith("#")]
