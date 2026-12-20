@@ -13,8 +13,11 @@ from datetime import datetime, date
 import stats
 
 # ВСТАВЬТЕ ВАШИ ДАННЫЕ ОТ @BotFather И @userinfobot:
-BOT_TOKEN = "9116842197:AAGWI8rVlvrH3kjo9zIHt27t3WvaEIlA_mc"
-ADMIN_ID = 218559892  # Вставьте ваш числовой ID без кавычек
+SECRET_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bot_secret.txt")
+with open(SECRET_FILE, "r", encoding="utf-8") as _f:
+    _lines = [line.strip() for line in _f if line.strip() and not line.startswith("#")]
+BOT_TOKEN = _lines[0]
+ADMIN_ID = int(_lines[1])
 
 SITE_URL = "https://my82.ru"
 DOMAIN = "my82.ru"
