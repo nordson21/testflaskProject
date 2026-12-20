@@ -10,12 +10,6 @@ from urllib.parse import unquote
 from datetime import datetime, time
 from collections import defaultdict
 
-# Ваши собственные IP-адреса
-IGNORE_IPS = {
-    "212.118.37.164", "31.135.104.45"
-}
-
-# Префиксы IP-подсетей, принадлежащих серверам Google, Telegram, VK, Meta
 BOT_IP_PREFIXES = (
     "74.125.", "66.249.", "64.233.",
     "149.154.", "91.108.",
@@ -25,6 +19,32 @@ BOT_IP_PREFIXES = (
 
 HUMAN_DEVICES = {"iPhone", "iPad", "Android", "Windows", "Mac", "Linux"}
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+MY_IPS_FILE = os.path.join(BASE_DIR, "my_ips.txt")
+DEFAULT_IGNORE_IPS = {"212.118.37.164", "31.135.104.45"}
+
+def load_my_ips() -> set:
+    ips = set(DEFAULT_IGNORE_IPS)
+    if os.path.exists(MY_IPS_FILE):
+        try:
+            with open(MY_IPS_FILE, "r", encoding="utf-8") as f:
+                for line in f:
+                    ip = line.strip()
+                    if ip and not ip.startswith("#"):
+                        ips.add(ip)
+        except Exception:
+            pass
+    return ips
+
+def add_my_ip(ip: str) -> bool:
+    ip = ip.strip()
+    if not ip:
+        return False
+    existing = load_my_ips()
+    if ip in existing:
+        return False
+    with open(MY_IPS_FILE, "a", encoding="utf-8") as f:
+        f.write(f"\n{ip}\n")
+    return True
 
 SECTIONS = {
     "photoprojects": {
@@ -77,7 +97,7 @@ def detect_device(ua: str, ip: str = "", my_ips: set = None) -> str:
 
 def collect_visits(dt_from=None, dt_to=None, my_ips=None):
     if my_ips is None:
-        my_ips = IGNORE_IPS
+        my_ips = load_my_ips()
     log_re = re.compile(
         r'^(?P<ip>\S+) \S+ \S+ \[(?P<time>[^\]]+)\] '
         r'"GET (?P<path>/[^?\s]*)(?:\?[^"\s]*)? HTTP/[^"]+" '
@@ -342,7 +362,7 @@ def generate_live_html(date_from: str = None, date_to: str = None) -> str:
         f_str = dt_from.strftime("%d.%m.%Y") if dt_from else "начала"
         t_str = dt_to.strftime("%d.%m.%Y") if dt_to else "настоящего момента"
         period_label = f" [Период: с {f_str} по {t_str}]"
-    visits = collect_visits(dt_from, dt_to, IGNORE_IPS)
+    visits = collect_visits(dt_from, dt_to, load_my_ips())
     sections_data = build_sections_data(visits)
     return render_html_report(sections_data, period_label)
 
@@ -365,7 +385,7 @@ def main():
     parser.add_argument("--ignore-ip", action="append", default=[], metavar="IP", help="Дополнительный ваш IP")
     args = parser.parse_args()
 
-    my_ips = IGNORE_IPS | set(args.ignore_ip)
+    my_ips = load_my_ips() | set(args.ignore_ip)
     try:
         dt_from = parse_date(args.date_from, is_end=False) if args.date_from else None
         dt_to = parse_date(args.date_to, is_end=True) if args.date_to else None
