@@ -13,8 +13,8 @@ from datetime import datetime, date
 import stats
 
 # ВСТАВЬТЕ ВАШИ ДАННЫЕ ОТ @BotFather И @userinfobot:
-BOT_TOKEN = "ВСТАВЬТЕ_СЮДА_ТОКЕН_БОТА"
-ADMIN_ID = 123456789  # Вставьте ваш числовой ID без кавычек
+BOT_TOKEN = "9116842197:AAGWI8rVlvrH3kjo9zIHt27t3WvaEIlA_mc"
+ADMIN_ID = 218559892  # Вставьте ваш числовой ID без кавычек
 
 SITE_URL = "https://my82.ru"
 DOMAIN = "my82.ru"
